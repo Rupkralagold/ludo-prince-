@@ -1,1 +1,813 @@
-<div class="hint">Admin Panel: <a href="/admin.html" target="_blank" style="color:#ffd700">admin.html</a></div>
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Ludo Prince — Online</title>
+<script src="/socket.io/socket.io.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',Tahoma,sans-serif;user-select:none;-webkit-tap-highlight-color:transparent}
+  body{background:#081c44;color:#fff;height:100vh;overflow:hidden;display:flex;justify-content:center;align-items:center}
+  .app{width:100%;max-width:430px;height:100vh;max-height:900px;position:relative;overflow:hidden;background:radial-gradient(circle at top,#1f57b8,#0b2354);box-shadow:0 0 30px rgba(0,0,0,.6)}
+  .screen{position:absolute;inset:0;display:none;flex-direction:column;padding:14px;overflow-y:auto}
+  .screen.active{display:flex}
+  .top-bar{display:flex;justify-content:space-between;align-items:center;background:rgba(0,0,0,.35);padding:8px 12px;border-radius:12px;margin-bottom:10px;border:1px solid rgba(255,255,255,.15);font-weight:700;font-size:14px}
+  .logo{text-align:center;font-size:28px;font-weight:900;color:#ffd700;text-shadow:0 3px 0 #b36b00,0 6px 12px rgba(0,0,0,.5);margin:10px 0;line-height:1.15}
+  .btn{background:linear-gradient(to bottom,#2d8cff,#0d5bd9);border:2px solid #ffd700;border-radius:14px;color:#fff;font-weight:800;font-size:15px;padding:11px 16px;cursor:pointer;box-shadow:0 4px 0 #073b8c;text-align:center;display:block;width:100%}
+  .btn:active{transform:translateY(2px);box-shadow:0 2px 0 #073b8c}
+  .btn.gold{background:linear-gradient(to bottom,#ffd700,#e69b00);color:#4a2800;border-color:#fff}
+  .btn.green{background:#2e9e44;color:#fff}
+  .btn.red{background:#e53935;color:#fff}
+  .btn.small{font-size:12px;padding:7px 10px;border-radius:9px;width:auto;display:inline-block}
+  .box{background:rgba(8,28,68,.92);border:2px solid #ffd700;border-radius:16px;padding:16px;margin-bottom:12px}
+  .box h3{color:#ffd700;margin-bottom:10px;font-size:16px;text-align:center}
+  .inp{width:100%;padding:10px 12px;border-radius:10px;border:1px solid #3d6fc4;background:#06132b;color:#fff;font-size:15px;margin:6px 0;outline:none}
+  .inp:focus{border-color:#ffd700}
+  .row{display:flex;gap:8px;align-items:center;margin:8px 0}
+  .row>*{flex:1}
+  .color-pick{display:flex;justify-content:center;gap:12px;margin:12px 0;flex-wrap:wrap}
+  .c-circle{width:46px;height:46px;border-radius:50%;border:3px solid transparent;cursor:pointer;display:flex;justify-content:center;align-items:center;font-weight:900;color:#fff;font-size:18px}
+  .radio-row{display:flex;gap:14px;justify-content:center;margin:10px 0;font-size:14px}
+  .radio-row label{display:flex;align-items:center;gap:5px;cursor:pointer}
+  .home-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+  .menu-card{background:linear-gradient(to bottom,#3399ff,#1a66cc);border:2px solid #fff;border-radius:16px;padding:16px 8px;text-align:center;font-weight:800;color:#fff;cursor:pointer;box-shadow:0 5px 0 #0e3d80;font-size:14px}
+  .menu-card span{display:block;font-size:26px;margin-bottom:6px}
+  .menu-card.full{grid-column:span 2;background:linear-gradient(to bottom,#ffb700,#d97700);color:#3a1c00;box-shadow:0 5px 0 #8c4900}
+  .hint{font-size:12px;color:#9dc0ff;text-align:center;margin-top:10px}
+
+  /* LOBBY */
+  .code-box{background:#0a2554;border:2px dashed #ffd700;border-radius:12px;padding:14px;text-align:center;margin:10px 0}
+  .code-box .code{font-size:34px;font-weight:900;letter-spacing:6px;color:#ffd700;margin:6px 0}
+  .code-box .copy{background:#ffd700;color:#4a2800;border:none;border-radius:8px;padding:6px 14px;font-weight:800;cursor:pointer;font-size:13px}
+  .player-row{display:flex;align-items:center;gap:10px;background:#081a3d;padding:8px 10px;border-radius:9px;margin:6px 0;border-left:5px solid #fff}
+  .player-row.red{border-left-color:#e53935}
+  .player-row.green{border-left-color:#2e9e44}
+  .player-row.yellow{border-left-color:#fdd835}
+  .player-row.blue{border-left-color:#1e88e5}
+  .dot{width:14px;height:14px;border-radius:50%;display:inline-block}
+  .p-name{font-weight:700;font-size:14px}
+  .p-meta{font-size:11px;color:#9dc0ff;margin-left:auto}
+
+  /* GAME */
+  .game-screen{padding:8px;justify-content:space-between}
+  .game-top{display:flex;justify-content:space-between;align-items:center;background:rgba(0,0,0,.4);padding:6px 8px;border-radius:10px;font-size:13px;font-weight:700}
+  .mini-btn{background:linear-gradient(#2d8cff,#0d5bd9);border:1.5px solid #ffd700;color:#fff;border-radius:9px;padding:5px 9px;font-size:12px;font-weight:800;cursor:pointer}
+  .turn-label{color:#ffd700;font-weight:800;font-size:13px;text-align:center;flex:1;line-height:1.2}
+  .turn-label small{display:block;color:#fff;font-size:11px;font-weight:600;opacity:.8}
+  .banner{display:none;background:#ffd700;color:#000;font-weight:800;font-size:12px;padding:4px 8px;border-radius:8px;text-align:center;margin-top:4px}
+  .board-wrap{width:100%;aspect-ratio:1/1;background:#fff;border:3px solid #ffd700;border-radius:10px;overflow:hidden;margin-top:4px;touch-action:manipulation}
+  canvas{width:100%;height:100%;display:block}
+  .game-footer{display:flex;justify-content:space-between;align-items:center;background:rgba(0,0,0,.45);padding:6px 10px;border-radius:12px;margin-top:5px;gap:8px}
+  .dice-area{display:flex;align-items:center;gap:8px}
+  .dice{width:52px;height:52px;background:#fff;color:#111;border-radius:12px;display:flex;justify-content:center;align-items:center;font-size:28px;font-weight:900;cursor:pointer;border:2px solid #ffd700;box-shadow:0 4px 0 #999}
+  .dice:active{transform:scale(.95)}
+  .dice.disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+  .dice-val{font-weight:900;font-size:18px;width:26px;text-align:center}
+  .game-coins{font-weight:800;font-size:12px}
+
+  /* CHAT */
+  .chat-toggle{position:absolute;bottom:90px;right:14px;width:52px;height:52px;border-radius:50%;background:linear-gradient(#ffd700,#e69b00);color:#000;font-size:24px;border:2px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.5);cursor:pointer;display:none;align-items:center;justify-content:center;z-index:40}
+  .chat-toggle .badge{position:absolute;top:-4px;right:-4px;background:#e53935;color:#fff;border-radius:50%;min-width:20px;height:20px;font-size:11px;display:flex;align-items:center;justify-content:center;font-weight:800;padding:0 5px}
+  .chat-drawer{position:absolute;left:0;right:0;bottom:0;height:62%;background:#081d47;border-top:3px solid #ffd700;border-radius:18px 18px 0 0;transform:translateY(100%);transition:transform .25s ease;z-index:50;display:flex;flex-direction:column}
+  .chat-drawer.open{transform:translateY(0)}
+  .chat-head{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.15);font-weight:800;color:#ffd700}
+  .chat-msgs{flex:1;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+  .msg{max-width:82%;padding:7px 11px;border-radius:14px;font-size:13px;line-height:1.35;word-wrap:break-word}
+  .msg.mine{align-self:flex-end;background:linear-gradient(#2d8cff,#1560d9);border-bottom-right-radius:4px}
+  .msg.other{align-self:flex-start;background:#123566;border-bottom-left-radius:4px}
+  .msg .who{display:block;font-size:10px;font-weight:800;opacity:.8;margin-bottom:2px}
+  .msg.voice{padding:6px 8px}
+  .msg audio{width:180px;height:34px;display:block}
+  .quick-row{display:flex;gap:6px;padding:6px 10px;overflow-x:auto;border-top:1px solid rgba(255,255,255,.1)}
+  .quick-row button{background:#123566;border:none;color:#fff;border-radius:16px;padding:6px 10px;font-size:16px;cursor:pointer;flex-shrink:0}
+  .chat-input{display:flex;gap:6px;padding:8px 10px;border-top:1px solid rgba(255,255,255,.15);background:#06122e}
+  .chat-input input{flex:1;background:#0d2858;border:1px solid #3d6fc4;border-radius:20px;padding:10px 14px;color:#fff;font-size:14px;outline:none}
+  .chat-input button{background:linear-gradient(#ffd700,#e69b00);color:#000;border:none;border-radius:50%;width:42px;height:42px;font-size:18px;font-weight:900;cursor:pointer;flex-shrink:0}
+  .chat-input button.rec{background:#e53935;color:#fff;animation:pulse .8s infinite}
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+
+  /* WINNER */
+  .winner-overlay{position:absolute;inset:0;background:rgba(0,0,0,.8);display:none;justify-content:center;align-items:center;z-index:70;padding:18px}
+  .winner-card{background:#0d2858;border:2px solid #ffd700;border-radius:16px;padding:22px;text-align:center;width:100%}
+  .winner-card h2{color:#ffd700;margin-bottom:16px;font-size:20px}
+  .winner-card .btn{margin:6px 0}
+  .toast{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:#e53935;color:#fff;padding:9px 16px;border-radius:10px;font-weight:700;font-size:13px;z-index:99;display:none;max-width:90%;text-align:center}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div id="toast" class="toast"></div>
+
+  <!-- ============ LOGIN ============ -->
+  <div id="login-screen" class="screen active">
+    <div class="logo">👑<br>LUDO PRINCE</div>
+    <div class="box">
+      <h3>আপনার নাম লিখুন</h3>
+      <input id="name-input" class="inp" placeholder="যেমন: Prince_Raj" maxlength="16">
+      <button class="btn gold" style="margin-top:10px" onclick="saveName()">Continue</button>
+    </div>
+  </div>
+
+  <!-- ============ HOME ============ -->
+  <div id="home-screen" class="screen">
+    <div class="top-bar">
+      <span>🪙 7,000</span><span>💎 150</span>
+      <span id="home-name" style="color:#ffd700;font-size:12px"></span>
+    </div>
+    <div class="logo">👑<br>LUDO PRINCE</div>
+    <div class="home-grid">
+      <button class="menu-card full" onclick="show('create-screen')"><span>➕</span>CREATE ROOM</button>
+      <button class="menu-card" onclick="show('join-screen')"><span>🔑</span>JOIN ROOM</button>
+      <button class="menu-card" onclick="quickPlay()"><span>🤖</span>VS COMPUTER</button>
+    </div>
+    <div class="hint">বন্ধুদের সাথে খেলতে Room Code শেয়ার করুন</div>
+  </div>
+
+  <!-- ============ CREATE ROOM ============ -->
+  <div id="create-screen" class="screen">
+    <div class="top-bar"><span>CREATE ROOM</span><button class="mini-btn" onclick="show('home-screen')">Back</button></div>
+    <div class="box">
+      <h3>আপনার কালার</h3>
+      <div class="color-pick">
+        <div class="c-circle" id="c-red" style="background:#e53935;border-color:#fff" onclick="pickColor('red')">✔</div>
+        <div class="c-circle" id="c-green" style="background:#2e9e44" onclick="pickColor('green')"></div>
+        <div class="c-circle" id="c-yellow" style="background:#fdd835;color:#222" onclick="pickColor('yellow')"></div>
+        <div class="c-circle" id="c-blue" style="background:#1e88e5" onclick="pickColor('blue')"></div>
+      </div>
+      <h3>প্লেয়ার সংখ্যা</h3>
+      <div class="radio-row">
+        <label><input type="radio" name="pcount" value="2"> ২ জন</label>
+        <label><input type="radio" name="pcount" value="3"> ৩ জন</label>
+        <label><input type="radio" name="pcount" value="4" checked> ৪ জন</label>
+      </div>
+      <h3>মোড</h3>
+      <div class="radio-row">
+        <label><input type="radio" name="mode" value="Classic" checked> 🎲 Classic</label>
+        <label><input type="radio" name="mode" value="Rush"> ⚡ Rush</label>
+      </div>
+      <button class="btn gold" style="margin-top:12px" onclick="createRoom()">রুম তৈরি করুন</button>
+    </div>
+  </div>
+
+  <!-- ============ JOIN ROOM ============ -->
+  <div id="join-screen" class="screen">
+    <div class="top-bar"><span>JOIN ROOM</span><button class="mini-btn" onclick="show('home-screen')">Back</button></div>
+    <div class="box">
+      <h3>রুম কোড দিন</h3>
+      <input id="join-code" class="inp" placeholder="6 ডিজিটের কোড" maxlength="6" inputmode="numeric">
+      <h3>আপনার কালার</h3>
+      <div class="color-pick">
+        <div class="c-circle" id="j-red" style="background:#e53935" onclick="pickJoinColor('red')"></div>
+        <div class="c-circle" id="j-green" style="background:#2e9e44" onclick="pickJoinColor('green')"></div>
+        <div class="c-circle" id="j-yellow" style="background:#fdd835;color:#222" onclick="pickJoinColor('yellow')"></div>
+        <div class="c-circle" id="j-blue" style="background:#1e88e5" onclick="pickJoinColor('blue')"></div>
+      </div>
+      <button class="btn gold" style="margin-top:10px" onclick="joinRoom()">জয়েন করুন</button>
+    </div>
+  </div>
+
+  <!-- ============ LOBBY ============ -->
+  <div id="lobby-screen" class="screen">
+    <div class="top-bar">
+      <button class="mini-btn" onclick="leaveRoom()">Leave</button>
+      <span>LOBBY</span>
+      <span id="lobby-mode" style="color:#ffd700;font-size:12px"></span>
+    </div>
+    <div class="code-box">
+      <div style="font-size:12px;color:#9dc0ff">রুম কোড শেয়ার করুন</div>
+      <div class="code" id="lobby-code">------</div>
+      <button class="copy" onclick="copyCode()">Copy Code</button>
+    </div>
+    <div class="box">
+      <h3>প্লেয়ার (<span id="lobby-count">0</span>/<span id="lobby-max">4</span>)</h3>
+      <div id="lobby-players"></div>
+    </div>
+    <div id="host-controls" class="box" style="display:none">
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:10px">
+        <input type="checkbox" id="fill-bots" checked> খালি স্লটে বট যোগ করুন
+      </label>
+      <button class="btn gold" onclick="hostStart()">🎮 START GAME</button>
+    </div>
+    <div id="wait-msg" style="text-align:center;color:#9dc0ff;font-size:13px;padding:10px">হোস্টের শুরু করার অপেক্ষা...</div>
+  </div>
+
+  <!-- ============ GAME ============ -->
+  <div id="game-screen" class="screen game-screen">
+    <div class="game-top">
+      <button class="mini-btn" onclick="leaveRoom()">🏠 Exit</button>
+      <div id="turn-label" class="turn-label">Turn</div>
+      <button class="mini-btn" onclick="toggleChat()">💬</button>
+    </div>
+    <div id="game-banner" class="banner"></div>
+    <div class="board-wrap"><canvas id="board" width="450" height="450"></canvas></div>
+    <div class="game-footer">
+      <button id="pass-btn" class="mini-btn" onclick="passTurn()">Pass</button>
+      <div class="dice-area">
+        <div id="dice-btn" class="dice" onclick="rollDice()">🎲</div>
+        <div id="dice-val" class="dice-val">-</div>
+      </div>
+      <div class="game-coins">🪙 <span id="game-coins">7,000</span></div>
+    </div>
+  </div>
+
+  <!-- CHAT TOGGLE -->
+  <button id="chat-toggle" class="chat-toggle" onclick="toggleChat()">💬<span id="chat-badge" class="badge" style="display:none">0</span></button>
+
+  <!-- CHAT DRAWER -->
+  <div id="chat-drawer" class="chat-drawer">
+    <div class="chat-head"><span>💬 চ্যাট</span><button class="mini-btn" onclick="toggleChat()">✖</button></div>
+    <div id="chat-msgs" class="chat-msgs"></div>
+    <div class="quick-row">
+      <button onclick="quickSend('😀')">😀</button>
+      <button onclick="quickSend('😂')">😂</button>
+      <button onclick="quickSend('😎')">😎</button>
+      <button onclick="quickSend('👍')">👍</button>
+      <button onclick="quickSend('👏')">👏</button>
+      <button onclick="quickSend('🔥')">🔥</button>
+      <button onclick="quickSend('💯')">💯</button>
+      <button onclick="quickSend('😱')">😱</button>
+      <button onclick="quickSend('🎲')">🎲</button>
+      <button onclick="quickSend('👑')">👑</button>
+      <button onclick="quickSend('🏆')">🏆</button>
+      <button onclick="quickSend('Okay, চাল দাও!')">চাল দাও</button>
+    </div>
+    <div class="chat-input">
+      <input id="chat-text" placeholder="মেসেজ লিখুন..." maxlength="200" onkeydown="if(event.key==='Enter')sendText()">
+      <button onclick="sendText()">➤</button>
+      <button id="mic-btn" onclick="toggleRecord()">🎤</button>
+    </div>
+  </div>
+
+  <!-- WINNER -->
+  <div id="winner-overlay" class="winner-overlay">
+    <div class="winner-card">
+      <h2 id="winner-text">Winner</h2>
+      <button class="btn gold" onclick="hostRestart()">🔄 Play Again</button>
+      <button class="btn" onclick="leaveRoom()">🏠 Leave Room</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const socket = io();
+
+// Local identity
+let myId = localStorage.getItem('lp_id');
+if(!myId){
+  myId = 'p_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  localStorage.setItem('lp_id', myId);
+}
+let myName = localStorage.getItem('lp_name') || '';
+let createColor = 'red';
+let joinColor = 'red';
+let roomCode = null;
+let state = null;
+let chatOpen = false;
+let unreadCount = 0;
+let clockOffset = 0;
+let lastStateAt = 0;
+let chatHistory = [];
+
+const COLORS = {
+  red:'#e53935', green:'#2e9e44', yellow:'#fdd835', blue:'#1e88e5'
+};
+const START_IDX = { green:0, yellow:13, blue:26, red:39 };
+const SAFE = [0,8,13,21,26,34,39,47];
+const STAR_CELLS = [8,21,34,47];
+const TRACK_52 = [
+  [1,6],[2,6],[3,6],[4,6],[5,6],[6,5],[6,4],[6,3],[6,2],[6,1],[6,0],[7,0],[8,0],
+  [8,1],[8,2],[8,3],[8,4],[8,5],[9,6],[10,6],[11,6],[12,6],[13,6],[14,6],[14,7],[14,8],
+  [13,8],[12,8],[11,8],[10,8],[9,8],[8,9],[8,10],[8,11],[8,12],[8,13],[8,14],[7,14],[6,14],
+  [6,13],[6,12],[6,11],[6,10],[6,9],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8],[0,7],[0,6]
+];
+const HOME_PATHS = {
+  red:[[7,13],[7,12],[7,11],[7,10],[7,9]],
+  green:[[1,7],[2,7],[3,7],[4,7],[5,7]],
+  yellow:[[7,1],[7,2],[7,3],[7,4],[7,5]],
+  blue:[[13,7],[12,7],[11,7],[10,7],[9,7]]
+};
+const BASE_ORIGIN = { green:[0,0], yellow:[9,0], red:[0,9], blue:[9,9] };
+const BASE_SLOTS_REL = [[1.5,1.5],[3.5,1.5],[1.5,3.5],[3.5,3.5]];
+
+function esc(s){
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function show(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  const ct = document.getElementById('chat-toggle');
+  if(id === 'lobby-screen' || id === 'game-screen') ct.style.display = 'flex';
+  else { ct.style.display = 'none'; if(chatOpen) toggleChat(); }
+}
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.innerText = msg; t.style.display = 'block';
+  clearTimeout(t._tid);
+  t._tid = setTimeout(()=>t.style.display='none', 2600);
+}
+
+function saveName(){
+  const v = document.getElementById('name-input').value.trim();
+  if(!v) return toast('নাম লিখুন!');
+  myName = v;
+  localStorage.setItem('lp_name', v);
+  document.getElementById('home-name').innerText = v;
+  show('home-screen');
+}
+
+function pickColor(c){
+  createColor = c;
+  ['red','green','yellow','blue'].forEach(col=>{
+    const el = document.getElementById('c-'+col);
+    el.style.borderColor = (col===c) ? '#fff' : 'transparent';
+    el.innerText = (col===c) ? '✔' : '';
+  });
+}
+function pickJoinColor(c){
+  joinColor = c;
+  ['red','green','yellow','blue'].forEach(col=>{
+    const el = document.getElementById('j-'+col);
+    el.style.borderColor = (col===c) ? '#fff' : 'transparent';
+    el.innerText = (col===c) ? '✔' : '';
+  });
+}
+
+function createRoom(){
+  const maxPlayers = parseInt(document.querySelector('input[name="pcount"]:checked').value);
+  const mode = document.querySelector('input[name="mode"]:checked').value;
+  socket.emit('room:create', {
+    name: myName, color: createColor, maxPlayers, mode, playerId: myId
+  });
+}
+
+let quickMode = false;
+function quickPlay(){
+  quickMode = true;
+  socket.emit('room:create', {
+    name: myName, color: 'red', maxPlayers: 4, mode: 'Classic', playerId: myId
+  });
+}
+
+function joinRoom(){
+  const code = document.getElementById('join-code').value.trim();
+  if(code.length !== 6) return toast('6 ডিজিটের রুম কোড দিন!');
+  socket.emit('room:join', {
+    code, name: myName, color: joinColor, playerId: myId
+  });
+}
+
+function copyCode(){
+  if(!roomCode) return;
+  if(navigator.clipboard) navigator.clipboard.writeText(roomCode).then(()=>toast('কোড কপি হয়েছে: ' + roomCode));
+  else toast('Room Code: ' + roomCode);
+}
+
+function leaveRoom(){
+  if(roomCode) socket.emit('room:leave', { code: roomCode, playerId: myId });
+  roomCode = null; state = null; quickMode = false;
+  document.getElementById('winner-overlay').style.display = 'none';
+  show('home-screen');
+}
+function hostStart(){
+  const fillBots = document.getElementById('fill-bots').checked;
+  socket.emit('room:start', { code: roomCode, fillBots });
+}
+function hostRestart(){
+  document.getElementById('winner-overlay').style.display = 'none';
+  socket.emit('room:start', { code: roomCode, fillBots: true });
+}
+
+// ============ SOCKET EVENTS ============
+socket.on('connect', ()=>{
+  if(roomCode && myName){
+    socket.emit('room:join', { code: roomCode, name: myName, color: createColor, playerId: myId });
+  }
+});
+
+socket.on('room:created', ({ code, state: st, chat })=>{
+  roomCode = code; state = st;
+  applyState(st);
+  chatHistory = chat || [];
+  renderChat();
+  if(quickMode){
+    quickMode = false;
+    socket.emit('room:start', { code, fillBots: true });
+  } else {
+    show('lobby-screen');
+    renderLobby();
+  }
+});
+
+socket.on('room:joined', ({ code, state: st, chat })=>{
+  roomCode = code; state = st;
+  applyState(st);
+  chatHistory = chat || [];
+  renderChat();
+  if(st.status === 'lobby'){
+    show('lobby-screen');
+    renderLobby();
+  } else {
+    show('game-screen');
+    renderGame();
+  }
+});
+
+socket.on('room:state', ({ state: st })=>{
+  applyState(st);
+  if(st.status === 'lobby'){
+    if(document.getElementById('lobby-screen').classList.contains('active')) renderLobby();
+    else { show('lobby-screen'); renderLobby(); }
+  } else {
+    if(!document.getElementById('game-screen').classList.contains('active')) show('game-screen');
+    renderGame();
+  }
+  if(st.status === 'finished' && st.winner){
+    const wp = st.players[st.winner];
+    document.getElementById('winner-overlay').style.display = 'flex';
+    document.getElementById('winner-text').innerText =
+      `👑 WINNER: ${wp ? wp.name : st.winner} (${String(st.winner).toUpperCase()})`;
+  } else {
+    document.getElementById('winner-overlay').style.display = 'none';
+  }
+});
+
+socket.on('room:error', ({ message })=>toast(message));
+socket.on('room:kicked', ()=>{ toast('আপনাকে রুম থেকে বের করে দেওয়া হয়েছে!'); leaveRoom(); });
+
+socket.on('game:winner', ({ color, name })=>{
+  toast(`👑 ${name} জিতেছে!`);
+});
+
+socket.on('chat:message', (msg)=>{
+  chatHistory.push(msg);
+  if(chatHistory.length > 100) chatHistory.shift();
+  renderChat();
+  if(!chatOpen) { unreadCount++; updateBadge(); }
+});
+socket.on('chat:voice', (msg)=>{
+  chatHistory.push(msg);
+  if(chatHistory.length > 100) chatHistory.shift();
+  renderChat();
+  if(!chatOpen) { unreadCount++; updateBadge(); }
+});
+
+function applyState(st){
+  state = st;
+  clockOffset = st.serverNow - Date.now();
+  lastStateAt = Date.now();
+}
+
+// ============ LOBBY RENDER ============
+function renderLobby(){
+  if(!state) return;
+  document.getElementById('lobby-code').innerText = state.code;
+  document.getElementById('lobby-max').innerText = state.maxPlayers;
+  document.getElementById('lobby-mode').innerText = state.mode;
+  const list = Object.values(state.players);
+  document.getElementById('lobby-count').innerText = list.length;
+
+  const cont = document.getElementById('lobby-players');
+  cont.innerHTML = list.map(p=>`
+    <div class="player-row ${p.color}">
+      <span class="dot" style="background:${COLORS[p.color]}"></span>
+      <span class="p-name">${esc(p.name)} ${p.id === myId ? '(আপনি)' : ''}</span>
+      <span class="p-meta">${p.isBot ? '🤖 Bot' : (p.connected ? '🟢 Online' : '🔴 Offline')}</span>
+    </div>
+  `).join('');
+
+  const isHost = state.hostId === myId;
+  document.getElementById('host-controls').style.display = isHost ? 'block' : 'none';
+  document.getElementById('wait-msg').style.display = isHost ? 'none' : 'block';
+}
+
+// ============ GAME UI ============
+const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d');
+const CELL = canvas.width / 15;
+let countdownTimer = null;
+
+function renderGame(){
+  if(!state) return;
+  const banner = document.getElementById('game-banner');
+  if(state.banner){ banner.style.display='block'; banner.innerText = state.banner; }
+  else banner.style.display='none';
+
+  const cur = state.players[state.currentTurn];
+  const turnEl = document.getElementById('turn-label');
+  if(cur){
+    const isMe = cur.id === myId;
+    let sub = '';
+    if(state.turnDeadline && !cur.isBot){
+      const left = Math.max(0, Math.ceil((state.turnDeadline - (Date.now() + clockOffset))/1000));
+      sub = `<small>⏱ ${left}s</small>`;
+    }
+    turnEl.innerHTML = `${isMe ? 'আপনার' : esc(cur.name) + ' এর'} টার্ন (${cur.color.toUpperCase()}) ${sub}`;
+  } else turnEl.innerText = 'Waiting...';
+
+  document.getElementById('dice-val').innerText = state.dice || '-';
+  document.getElementById('dice-btn').innerText = state.dice
+    ? ['⚀','⚁','⚂','⚃','⚄','⚅'][state.dice-1] : '🎲';
+
+  const myTurn = cur && cur.id === myId && state.status === 'playing';
+  const diceBtn = document.getElementById('dice-btn');
+  diceBtn.classList.toggle('disabled', !myTurn || state.rolled);
+
+  const passBtn = document.getElementById('pass-btn');
+  const canPass = myTurn && state.rolled;
+  passBtn.disabled = !canPass;
+  passBtn.style.opacity = canPass ? '1' : '0.45';
+
+  const mePlayer = Object.values(state.players).find(p=>p.id===myId);
+  if(mePlayer) document.getElementById('game-coins').innerText = mePlayer.coins.toLocaleString();
+
+  drawBoard();
+
+  // Winner Overlay
+  if(state.status === 'finished' && state.winner){
+    const wp = state.players[state.winner];
+    document.getElementById('winner-overlay').style.display = 'flex';
+    document.getElementById('winner-text').innerText =
+      `👑 WINNER: ${wp ? wp.name : state.winner} (${String(state.winner).toUpperCase()})`;
+  } else {
+    document.getElementById('winner-overlay').style.display = 'none';
+  }
+
+  clearTimeout(countdownTimer);
+  countdownTimer = setTimeout(()=>{ if(state && state.status==='playing') renderGame(); }, 1000);
+}
+
+function rollDice(){
+  if(!state || !roomCode) return;
+  const cur = state.players[state.currentTurn];
+  if(!cur || cur.id !== myId || state.rolled) return;
+  socket.emit('game:roll', { code: roomCode });
+}
+function passTurn(){
+  if(!state || !roomCode) return;
+  const cur = state.players[state.currentTurn];
+  if(!cur || cur.id !== myId || !state.rolled) return;
+  socket.emit('game:pass', { code: roomCode });
+}
+
+function canMove(p, idx, dice){
+  const t = p.tokens[idx];
+  if(t === 57) return false;
+  if(t === -1) return dice === 6;
+  return t + dice <= 57;
+}
+
+function getTokenGridPos(color, idx, pos){
+  if(pos === -1){
+    const [ox,oy] = BASE_ORIGIN[color];
+    const [dx,dy] = BASE_SLOTS_REL[idx];
+    return [ox+dx, oy+dy];
+  }
+  if(pos >= 0 && pos < 52){
+    const t = TRACK_52[(START_IDX[color] + pos) % 52];
+    return [t[0]+0.5, t[1]+0.5];
+  }
+  if(pos >= 52 && pos <= 56){
+    const h = HOME_PATHS[color][pos-52];
+    return [h[0]+0.5, h[1]+0.5];
+  }
+  return {red:[7.5,8.15], green:[6.85,7.5], yellow:[7.5,6.85], blue:[8.15,7.5]}[color] || [7.5,7.5];
+}
+
+function drawBoard(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  drawBase('green',0,0);
+  drawBase('yellow',9,0);
+  drawBase('red',0,9);
+  drawBase('blue',9,9);
+
+  TRACK_52.forEach(([x,y], idx)=>{
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#9aa7b8'; ctx.lineWidth = 1;
+    ctx.fillRect(x*CELL, y*CELL, CELL, CELL);
+    ctx.strokeRect(x*CELL+0.5, y*CELL+0.5, CELL-1, CELL-1);
+
+    const sc = Object.keys(START_IDX).find(c=>START_IDX[c] === idx);
+    if(sc){ ctx.fillStyle = COLORS[sc]; ctx.fillRect(x*CELL+1,y*CELL+1,CELL-2,CELL-2); }
+    if(STAR_CELLS.includes(idx)) drawStar(x*CELL+CELL/2, y*CELL+CELL/2, CELL*0.3);
+  });
+
+  Object.entries(HOME_PATHS).forEach(([color, cells])=>{
+    cells.forEach(([x,y])=>{
+      ctx.fillStyle = COLORS[color];
+      ctx.fillRect(x*CELL, y*CELL, CELL, CELL);
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
+      ctx.strokeRect(x*CELL+0.5,y*CELL+0.5,CELL-1,CELL-1);
+    });
+  });
+
+  const cx = 7.5*CELL, cy = 7.5*CELL, sz = 1.5*CELL;
+  ctx.fillStyle = '#fdd835'; ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx-sz,cy-sz); ctx.lineTo(cx+sz,cy-sz); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#1e88e5'; ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+sz,cy-sz); ctx.lineTo(cx+sz,cy+sz); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+sz,cy+sz); ctx.lineTo(cx-sz,cy+sz); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#2e9e44'; ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx-sz,cy+sz); ctx.lineTo(cx-sz,cy-sz); ctx.closePath(); ctx.fill();
+
+  const cur = state.players[state.currentTurn];
+  const myTurn = cur && cur.id === myId && state.status === 'playing' && state.rolled;
+  const list = [];
+  Object.entries(state.players).forEach(([color, p])=>{
+    p.tokens.forEach((pos, i)=>{
+      const [gx,gy] = getTokenGridPos(color, i, pos);
+      list.push({color, pos, i, gx, gy, key: Math.round(gx*2)+'_'+Math.round(gy*2)});
+    });
+  });
+  const groups = {};
+  list.forEach(t=>{ (groups[t.key] = groups[t.key] || []).push(t); });
+  Object.values(groups).forEach(g=>{
+    if(g.length > 1) g.forEach((t, idx)=>{
+      const a = (Math.PI*2*idx)/g.length;
+      t.gx += Math.cos(a)*0.2; t.gy += Math.sin(a)*0.2;
+    });
+  });
+  list.forEach(t=>{
+    const hl = myTurn && t.color === cur.color && canMove(cur, t.i, state.dice);
+    drawPin(t.gx*CELL, t.gy*CELL, t.color, hl);
+  });
+}
+
+function drawBase(color, sx, sy){
+  const main = COLORS[color];
+  ctx.fillStyle = main;
+  ctx.fillRect(sx*CELL, sy*CELL, 6*CELL, 6*CELL);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect((sx+1)*CELL, (sy+1)*CELL, 4*CELL, 4*CELL);
+  BASE_SLOTS_REL.forEach(([dx,dy])=>{
+    ctx.beginPath(); ctx.arc((sx+dx)*CELL,(sy+dy)*CELL,CELL*0.38,0,Math.PI*2);
+    ctx.fillStyle = main; ctx.fill();
+  });
+  const p = state?.players[color];
+  if(p){
+    const name = p.id === myId ? 'You' : p.name;
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const ly = sy === 0 ? 0.55*CELL : (sy+5.45)*CELL;
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.65)';
+    ctx.strokeText(name, (sx+3)*CELL, ly);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(name, (sx+3)*CELL, ly);
+  }
+}
+
+function drawStar(cx, cy, r){
+  ctx.save();
+  ctx.beginPath();
+  for(let i=0;i<5;i++){
+    const a = -Math.PI/2 + i*2*Math.PI/5;
+    const ax = cx + Math.cos(a)*r, ay = cy + Math.sin(a)*r;
+    if(i===0) ctx.moveTo(ax,ay); else ctx.lineTo(ax,ay);
+    const a2 = a + Math.PI/5;
+    ctx.lineTo(cx + Math.cos(a2)*r*0.45, cy + Math.sin(a2)*r*0.45);
+  }
+  ctx.closePath();
+  ctx.strokeStyle = '#7b8794'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.restore();
+}
+
+function drawPin(px, py, color, highlight){
+  const main = COLORS[color];
+  if(highlight){
+    ctx.beginPath(); ctx.arc(px, py, CELL*0.42, 0, Math.PI*2);
+    ctx.strokeStyle = '#ffd700'; ctx.lineWidth = 3.5; ctx.stroke();
+  }
+  const r = CELL*0.24, cy = py - CELL*0.05;
+  ctx.beginPath();
+  ctx.moveTo(px - r*0.55, cy + r*0.55);
+  ctx.lineTo(px + r*0.55, cy + r*0.55);
+  ctx.lineTo(px, cy + r*1.55);
+  ctx.closePath();
+  ctx.fillStyle = '#fff'; ctx.fill();
+  ctx.strokeStyle = main; ctx.lineWidth = 2.5; ctx.stroke();
+
+  ctx.beginPath(); ctx.arc(px, cy, r, 0, Math.PI*2);
+  ctx.fillStyle = '#fff'; ctx.fill();
+  ctx.strokeStyle = main; ctx.lineWidth = 2.8; ctx.stroke();
+
+  ctx.beginPath(); ctx.arc(px, cy, r*0.45, 0, Math.PI*2);
+  ctx.fillStyle = main; ctx.fill();
+}
+
+canvas.addEventListener('click', ev=>{
+  if(!state || !roomCode || state.status !== 'playing') return;
+  const cur = state.players[state.currentTurn];
+  if(!cur || cur.id !== myId || !state.rolled) return;
+
+  const rect = canvas.getBoundingClientRect();
+  const gx = ((ev.clientX - rect.left) / rect.width) * 15;
+  const gy = ((ev.clientY - rect.top) / rect.height) * 15;
+
+  let best = -1, bestD = 0.95;
+  cur.tokens.forEach((pos,i)=>{
+    if(!canMove(cur, i, state.dice)) return;
+    const [tx,ty] = getTokenGridPos(cur.color, i, pos);
+    const d = Math.hypot(gx-tx, gy-ty);
+    if(d < bestD){ bestD = d; best = i; }
+  });
+  if(best !== -1) socket.emit('game:move', { code: roomCode, tokenIdx: best });
+});
+
+// ============ CHAT ============
+function toggleChat(){
+  chatOpen = !chatOpen;
+  document.getElementById('chat-drawer').classList.toggle('open', chatOpen);
+  if(chatOpen){ unreadCount = 0; updateBadge(); scrollChat(); }
+}
+function updateBadge(){
+  const b = document.getElementById('chat-badge');
+  if(unreadCount > 0){ b.style.display = 'flex'; b.innerText = unreadCount; }
+  else b.style.display = 'none';
+}
+function scrollChat(){
+  const el = document.getElementById('chat-msgs');
+  el.scrollTop = el.scrollHeight;
+}
+function renderChat(){
+  const cont = document.getElementById('chat-msgs');
+  cont.innerHTML = '';
+  chatHistory.forEach(m=>{
+    const div = document.createElement('div');
+    div.className = 'msg ' + (m.from === myName ? 'mine' : 'other') + (m.type==='voice' ? ' voice' : '');
+    if(m.type === 'text'){
+      div.innerHTML = `<span class="who">${esc(m.from)}</span>${esc(m.text)}`;
+    } else if(m.type === 'voice'){
+      div.innerHTML = `<span class="who">${esc(m.from)} 🎤</span>`;
+      const audio = document.createElement('audio');
+      audio.controls = true;
+      audio.src = m.audio;
+      div.appendChild(audio);
+    }
+    cont.appendChild(div);
+  });
+  scrollChat();
+}
+function sendText(){
+  const el = document.getElementById('chat-text');
+  const txt = el.value.trim();
+  if(!txt || !roomCode) return;
+  socket.emit('chat:send', { code: roomCode, text: txt });
+  el.value = '';
+}
+function quickSend(txt){
+  if(!roomCode) return;
+  socket.emit('chat:send', { code: roomCode, text: txt });
+}
+
+// Voice recording
+let mediaRecorder = null;
+let recChunks = [];
+let recTimer = null;
+async function toggleRecord(){
+  const btn = document.getElementById('mic-btn');
+  if(mediaRecorder && mediaRecorder.state === 'recording'){
+    mediaRecorder.stop();
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    mediaRecorder = new MediaRecorder(stream);
+    recChunks = [];
+    mediaRecorder.ondataavailable = e => { if(e.data.size > 0) recChunks.push(e.data); };
+    mediaRecorder.onstop = ()=>{
+      clearTimeout(recTimer);
+      btn.classList.remove('rec');
+      const blob = new Blob(recChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+      stream.getTracks().forEach(t=>t.stop());
+      if(blob.size < 500) return;
+      const reader = new FileReader();
+      reader.onloadend = ()=>{
+        socket.emit('chat:voice', {
+          code: roomCode,
+          audio: reader.result,
+          mime: mediaRecorder.mimeType || 'audio/webm'
+        });
+      };
+      reader.readAsDataURL(blob);
+    };
+    mediaRecorder.start();
+    btn.classList.add('rec');
+    toast('রেকর্ডিং... আবার চাপলে সেন্ড হবে');
+    recTimer = setTimeout(()=>{ if(mediaRecorder.state==='recording') mediaRecorder.stop(); }, 10000);
+  } catch(e){
+    toast('মাইক্রোফোন পারমিশন দিন (HTTPS/localhost লাগবে)');
+  }
+}
+
+// ============ INIT ============
+if(myName){
+  document.getElementById('home-name').innerText = myName;
+  show('home-screen');
+} else {
+  show('login-screen');
+}
+document.getElementById('name-input').value = myName;
+</script>
+</body>
+</html>
