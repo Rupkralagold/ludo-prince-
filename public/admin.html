@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ludo Prince — Admin</title>
+<script src="/socket.io/socket.io.js"></script>
+<style>
+  body{background:#071630;color:#fff;font-family:'Segoe UI',sans-serif;margin:0;padding:18px}
+  h1{color:#ffd700;text-align:center;font-size:22px;margin:6px 0 14px}
+  .login-card{max-width:380px;margin:60px auto;background:#0d2858;border:2px solid #ffd700;border-radius:14px;padding:22px;text-align:center}
+  .inp{width:100%;padding:10px;border-radius:8px;border:1px solid #ffd700;background:#06132b;color:#fff;margin:8px 0;box-sizing:border-box}
+  .btn{background:linear-gradient(#ffd700,#d98200);color:#3a1c00;font-weight:800;border:none;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:13px}
+  .btn.small{font-size:12px;padding:6px 10px}
+  .btn.danger{background:#e53935;color:#fff}
+  .btn.ok{background:#2e9e44;color:#fff}
+  .btn.blue{background:#2d8cff;color:#fff}
+  .card{background:#0c2350;border:1px solid #2d6cdf;border-radius:12px;padding:14px;margin-bottom:14px;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+  .card h3{color:#ffd700;font-size:16px;margin-bottom:10px}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+  .row input[type=number],.row input[type=text],.row input:not([type]),.row select{padding:6px 8px;border-radius:8px;border:1px solid #ffd700;background:#06132b;color:#fff}
+  .winner-box{background:#153b1e;border:2px solid #4caf50;border-radius:10px;padding:10px 12px;margin:8px 0;font-weight:800;color:#c8f7c5;display:none}
+  .winner-box.show{display:block}
+  .armed-box{background:#3b2a05;border:2px solid #ffb300;border-radius:10px;padding:8px 12px;margin:6px 0;font-weight:800;color:#ffe082;font-size:13px;display:none}
+  .armed-box.show{display:block}
+  .p-row{background:#081a3d;padding:10px;border-radius:10px;margin-bottom:10px;border-left:6px solid #fff}
+  .p-row.red{border-left-color:#e53935}
+  .p-row.green{border-left-color:#2e9e44}
+  .p-row.yellow{border-left-color:#fdd835}
+  .p-row.blue{border-left-color:#1e88e5}
+  .p-head{font-weight:800;font-size:14px;margin-bottom:3px}
+  .mini{font-size:12px;color:#a9c4ff;margin-top:3px}
+  .toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#1b5e20;color:#fff;padding:9px 16px;border-radius:10px;font-weight:700;font-size:13px;z-index:99;display:none;max-width:90%;text-align:center;border:1px solid #4caf50}
+</style>
+</head>
+<body>
+
+<div id="toast" class="toast"></div>
+
+<div id="login-view" class="login-card">
+  <h1>🛠️ Ludo Prince Admin</h1>
+  <p style="color:#8bb4ff;font-size:13px;margin-bottom:12px">পাসওয়ার্ড: prince123</p>
+  <input id="pass" class="inp" type="password" placeholder="Admin Password">
+  <button class="btn" style="width:100%" onclick="adminLogin()">Login</button>
+  <p id="err" style="color:#ff6b6b;margin-top:10px"></p>
+</div>
+
+<div id="dash-view" style="display:none">
+  <h1>👑 Ludo Prince — Live Admin Dashboard</h1>
+
+  <!-- ✅ PRE-SELECT WINNER (আগেই সিলেক্ট করে রাখা) -->
+  <div class="card">
+    <h3>🎯 Pre-Select Winner (আগেই Arm করে রাখুন)</h3>
+    <div class="row">
+      <label style="font-size:13px">Color:</label>
+      <select id="preset-color" onchange="savePreset()">
+        <option value="">— None —</option>
+        <option value="red">🔴 Red</option>
+        <option value="green">🟢 Green</option>
+        <option value="yellow">🟡 Yellow</option>
+        <option value="blue">🔵 Blue</option>
+      </select>
+
+      <label style="font-size:13px">Type:</label>
+      <select id="preset-type" onchange="savePreset()">
+        <option value="any">Any (Human/Bot)</option>
+        <option value="human">👤 Human only</option>
+        <option value="bot">🤖 Bot only</option>
+      </select>
+    </div>
+    <div class="row">
+      <label style="font-size:13px"><input type="checkbox" id="preset-persist" onchange="savePreset()"> নতুন রুমেও প্রয়োগ হবে (Persist)</label>
+      <label style="font-size:13px"><input type="checkbox" id="preset-auto" onchange="savePreset()"> গেম শুরুতেই অটো-উইনার (Auto Start)</label>
+    </div>
+    <div class="row">
+      <button class="btn ok" onclick="armAll()">🎯 Arm All Active Rooms</button>
+      <button class="btn blue" onclick="triggerAllArmed()">🏆 Trigger Winner in All Armed Rooms</button>
+    </div>
+    <div class="mini" id="preset-status">No preset</div>
+  </div>
+
+  <div class="card">
+    <h3>Global Broadcast</h3>
+    <div class="row">
+      <input id="global-banner" type="text" placeholder="সব রুমে নোটিশ" style="flex:1;min-width:200px">
+      <button class="btn" onclick="sendBanner()">Broadcast</button>
+    </div>
+  </div>
+
+  <div id="rooms-container"></div>
+</div>
+
+<script>
+const socket = io();
+let roomsData = [];
+let presetForm = { color:'', type:'any', persist:false, autoStart:false };
+let presetInitialized = false;
+let roomTargets = {}; // code -> {color,type}
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.innerText = msg; t.style.display = 'block';
+  clearTimeout(t._tid);
+  t._tid = setTimeout(()=>t.style.display='none', 2800);
+}
+
+function adminLogin(){
+  socket.emit('admin:auth', { password: document.getElementById('pass').value });
+}
+socket.on('admin:auth_fail', ({message})=>{
+  document.getElementById('err').innerText = message;
+});
+socket.on('admin:auth_ok', ()=>{
+  document.getElementById('login-view').style.display = 'none';
+  document.getElementById('dash-view').style.display = 'block';
+});
+socket.on('admin:notice', ({message})=>toast(message));
+
+socket.on('admin:rooms', ({ rooms, banner, preset })=>{
+  roomsData = rooms;
+  if(banner) document.getElementById('global-banner').value = banner;
+
+  // প্রথমবার সার্ভারের প্রিসেট থেকে UI সিঙ্ক
+  if(!presetInitialized && preset){
+    presetForm = {
+      color: preset.color || '',
+      type: preset.type || 'any',
+      persist: !!preset.persist,
+      autoStart: !!preset.autoStart
+    };
+    document.getElementById('preset-color').value = presetForm.color;
+    document.getElementById('preset-type').value = presetForm.type;
+    document.getElementById('preset-persist').checked = presetForm.persist;
+    document.getElementById('preset-auto').checked = presetForm.autoStart;
+    presetInitialized = true;
+  }
+  updatePresetStatus(preset);
+  render();
+});
+
+function updatePresetStatus(preset){
+  const el = document.getElementById('preset-status');
+  const p = preset || { color: presetForm.color || null, type: presetForm.type, persist: presetForm.persist, autoStart: presetForm.autoStart };
+  if(p.color){
+    el.innerText = `🎯 Armed Preset: ${p.color.toUpperCase()} (${p.type}) | Persist: ${p.persist ? 'ON' : 'OFF'} | AutoStart: ${p.autoStart ? 'ON' : 'OFF'}`;
+  } else {
+    el.innerText = 'No preset armed';
+  }
+}
+
+function savePreset(){
+  presetForm = {
+    color: document.getElementById('preset-color').value || null,
+    type: document.getElementById('preset-type').value || 'any',
+    persist: document.getElementById('preset-persist').checked,
+    autoStart: document.getElementById('preset-auto').checked
+  };
+  socket.emit('admin:control', { action:'setPreset', value: presetForm });
+  updatePresetStatus(presetForm);
+}
+
+function armAll(){
+  socket.emit('admin:control', { action:'armAll' });
+}
+function triggerAllArmed(){
+  if(!confirm('সব Armed রুমে উইনার ট্রিগার করবেন?')) return;
+  socket.emit('admin:control', { action:'triggerAllArmed' });
+}
+
+function sendBanner(){
+  socket.emit('admin:control', { action:'banner', value: document.getElementById('global-banner').value });
+}
+function ctrl(code, action, color, value){
+  socket.emit('admin:control', { code, action, color, value });
+}
+
+function setRoomTarget(code, field, value){
+  if(!roomTargets[code]) roomTargets[code] = { color: null, type: 'any' };
+  roomTargets[code][field] = value;
+}
+function armRoom(code){
+  const t = roomTargets[code] || {};
+  if(!t.color) return toast('আগে কালার সিলেক্ট করুন');
+  socket.emit('admin:control', { code, action:'armRoom', color: t.color, value: { type: t.type || 'any' } });
+}
+
+function initRoomTarget(r){
+  if(roomTargets[r.code]) return roomTargets[r.code];
+  const firstColor = r.players[0] ? r.players[0].color : 'red';
+  roomTargets[r.code] = {
+    color: r.armed ? r.armed.color : firstColor,
+    type: r.armed ? r.armed.type : 'any'
+  };
+  return roomTargets[r.code];
+}
+
+function render(){
+  const box = document.getElementById('rooms-container');
+  if(!roomsData.length){
+    box.innerHTML = '<div class="card">এখনো কোনো অ্যাক্টিভ রুম নেই। গেম খুলে Room তৈরি করুন।</div>';
+    return;
+  }
+  box.innerHTML = roomsData.map(r=>{
+    const winnerPlayer = r.winner ? r.players.find(p=>p.color===r.winner) : null;
+    const t = initRoomTarget(r);
+
+    return `
+    <div class="card">
+      <h3>Room: ${r.code} — ${r.mode} | ${r.status.toUpperCase()} | Turn: ${r.currentTurn.toUpperCase()}</h3>
+      <div class="mini">Dice: ${r.dice || '-'} | Rolled: ${r.rolled} | Bots Frozen: ${r.freezedBots}</div>
+
+      <!-- ✅ ARMED STATUS -->
+      <div class="armed-box ${r.armed ? 'show' : ''}">
+        🎯 ARMED TARGET: ${r.armed ? r.armed.color.toUpperCase() + ' (' + r.armed.type + ')' : ''}
+      </div>
+
+      <!-- ✅ WINNER STATUS -->
+      <div class="winner-box ${winnerPlayer ? 'show' : ''}">
+        🏆 Current Winner: ${winnerPlayer ? winnerPlayer.name + ' (' + winnerPlayer.color.toUpperCase() + ')' : ''}
+      </div>
+
+      <!-- ✅ PRE-SELECT TARGET FOR THIS ROOM -->
+      <div class="row" style="background:#081a3d;padding:10px;border-radius:10px;margin-top:8px">
+        <b style="color:#ffd700">🎯 Pre-Select Target for this Room:</b>
+        <select onchange="setRoomTarget('${r.code}','color',this.value)">
+          ${r.players.map(p=>`<option value="${p.color}" ${t.color===p.color?'selected':''}>${p.name} (${p.color.toUpperCase()}) ${p.isBot?'🤖':'👤'}</option>`).join('')}
+        </select>
+        <select onchange="setRoomTarget('${r.code}','type',this.value)">
+          <option value="any" ${t.type==='any'?'selected':''}>Any</option>
+          <option value="human" ${t.type==='human'?'selected':''}>👤 Human</option>
+          <option value="bot" ${t.type==='bot'?'selected':''}>🤖 Bot</option>
+        </select>
+        <button class="btn small ok" onclick="armRoom('${r.code}')">🎯 Arm Selected</button>
+        <button class="btn small blue" onclick="ctrl('${r.code}','triggerArmed')">🏆 Trigger Armed Winner</button>
+        <button class="btn small danger" onclick="ctrl('${r.code}','disarm')">Disarm</button>
+      </div>
+
+      <div class="row">
+        <button class="btn small ok" onclick="ctrl('${r.code}','freezeBots',null,${!r.freezedBots})">
+          ${r.freezedBots ? 'Unfreeze Bots' : 'Freeze Bots'}
+        </button>
+        <input type="number" min="0" max="6" value="0" id="gfd_${r.code}" style="width:70px">
+        <button class="btn small" onclick="ctrl('${r.code}','forceDice',null,document.getElementById('gfd_${r.code}').value)">Force Dice All</button>
+        <button class="btn small danger" onclick="if(confirm('রিসেট করবেন?')) ctrl('${r.code}','reset')">Reset</button>
+        <button class="btn small danger" onclick="if(confirm('রুম ডিলিট করবেন?')) ctrl('${r.code}','delete')">Delete Room</button>
+        <button class="btn small danger" onclick="if(confirm('Winner বাতিল করে গেম রিসেট করবেন?')) ctrl('${r.code}','resume')">Cancel Winner / Resume</button>
+      </div>
+
+      ${r.players.map(p=>`
+        <div class="p-row ${p.color}">
+          <div class="p-head">${p.name} (${p.color.toUpperCase()}) ${p.isBot ? '🤖' : '👤'} ${p.connected ? '🟢' : '🔴'}</div>
+          <div class="mini">Tokens: [${p.tokens.join(', ')}] | Coins: ${p.coins} | ForceDice: ${p.forceDice} | Always6: ${p.alwaysSix}</div>
+          <div class="row">
+            <input type="number" min="0" max="6" value="${p.forceDice}" id="fd_${r.code}_${p.color}" style="width:64px">
+            <button class="btn small" onclick="ctrl('${r.code}','forceDice','${p.color}',document.getElementById('fd_${r.code}_${p.color}').value)">Set Dice</button>
+            <button class="btn small ok" onclick="ctrl('${r.code}','alwaysSix','${p.color}',${!p.alwaysSix})">${p.alwaysSix ? 'Disable 6' : 'Always 6'}</button>
+            <input type="number" value="${p.coins}" id="co_${r.code}_${p.color}" style="width:110px">
+            <button class="btn small" onclick="ctrl('${r.code}','coins','${p.color}',document.getElementById('co_${r.code}_${p.color}').value)">Set Coins</button>
+            <button class="btn small" onclick="ctrl('${r.code}','forceTurn','${p.color}')">Force Turn</button>
+            <button class="btn small ok" onclick="ctrl('${r.code}','forceWin','${p.color}')">🏆 Make Winner</button>
+            ${!p.isBot ? `<button class="btn small danger" onclick="ctrl('${r.code}','kick','${p.color}')">Kick</button>` : ''}
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `}).join('');
+}
+</script>
+</body>
+</html>
